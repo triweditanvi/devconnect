@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script src="auth-guard.js"></script>
+<meta charset="UTF-8">
+<title>DevConnect — Chat</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.5.1/sockjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    background: #0f0f0f;
+    color: #eee;
+    margin: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .header {
+    padding: 1rem;
+    background: #1a1a1a;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #262626;
+  }
+  .header a { color: #818cf8; text-decoration: none; font-size: 0.9rem; margin-left: 1rem; }
+  .header-left { display: flex; align-items: center; gap: 1rem; }
+  #meLabel { color: #818cf8; font-size: 0.9rem; }
+  .partner-status { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: #888; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .dot.online { background: #4ade80; }
+  .dot.offline { background: #555; }
+ #partnerStatusText.online { color: #888; }
+  #partnerStatusText.offline { color: #777; }
+  #chatBox {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  .msg {
+    width: fit-content;
+    max-width: 60%;
+    padding: 0.45rem 0.85rem;
+    border-radius: 18px;
+    line-height: 1.35;
+    overflow-wrap: break-word;
+  }
+  .mine {
+    align-self: flex-end;
+    background: #4f46e5;
+    color: white;
+  }
+  .theirs {
+    align-self: flex-start;
+    background: #1a1a1a;
+    border: 1px solid #333;
+  }
+  .meta {
+    font-size: 0.6rem;
+    opacity: 0.6;
+    margin-top: 0.2rem;
+    text-align: right;
+  }
+  .inputBar {
+    display: flex;
+    padding: 1rem;
+    background: #1a1a1a;
+    gap: 0.6rem;
+  }
+  #messageInput {
+    flex: 1;
+    padding: 0.6rem;
+    border-radius: 6px;
+    border: 1px solid #333;
+    background: #0f0f0f;
+    color: #eee;
+  }
+  button {
+    padding: 0.6rem 1.2rem;
+    border-radius: 6px;
+    border: none;
+    background: #4f46e5;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { background: #4338ca; }
+</style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="header-left">
+      <span id="meLabel">...</span>
+      <span>Chatting with <strong id="chatWithLabel">...</strong></span>
+      <span class="partner-status"><span class="dot offline" id="partnerDot"></span><span id="partnerStatusText" class="offline">...</span></span>
+      <a href="users.html">← All users</a>
+    </div>
+    <button onclick="logout()" style="width:auto; padding:0.3rem 0.6rem; font-size:0.8rem; background:#333;">Logout</button>
+  </div>
+
+  <div id="chatBox">Loading...</div>
+
+  <div class="inputBar">
+    <input type="text" id="messageInput" placeholder="Type a message...">
+    <button onclick="sendMessage()">Send</button>
+  </div>
+
+<script>
+
+document.getElementById('meLabel').textContent = currentUser.username + ':';
+
+const urlParams = new URLSearchParams(window.location.search);
+const otherUserId = urlParams.get('userId') ? parseInt(urlParams.get('userId')) : null;
+
+if (!otherUserId) {
+  window.location.replace('users.html');
+}
+
+let stompClient = null;
+
+function connectWebSocket() {
+  const socket = new SockJS('/ws');
+  stompClient = Stomp.over(socket);
+  stompClient.debug = null;
+
+  stompClient.connect({}, () => {
+    const minId = Math.min(currentUser.userId, otherUserId);
+    const maxId = Math.max(currentUser.userId, otherUserId);
+    const topic = `/topic/messages/${minId}-${maxId}`;
+
+    stompClient.subscribe(topic, (message) => {
+      appendMessage(JSON.parse(message.body));
+    });
+
+    stompClient.subscribe('/topic/status', (message) => {
+      const update = JSON.parse(message.body);
+      if (update.userId === otherUserId) updatePartnerStatus(update.online);
+    });
+  });
+}
+
+function updatePartnerStatus(isOnline) {
+  document.getElementById('partnerDot').className = 'dot ' + (isOnline ? 'online' : 'offline');
+  const textEl = document.getElementById('partnerStatusText');
+  textEl.textContent = isOnline ? 'Online' : 'Offline';
+  textEl.className = isOnline ? 'online' : 'offline';
+}
+
+function appendMessage(m) {
+  const chatBox = document.getElementById('chatBox');
+  const mine = m.senderId === currentUser.userId;
+  const time = new Date(m.sentAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+
+  const div = document.createElement('div');
+  div.className = `msg ${mine ? 'mine' : 'theirs'}`;
+  div.textContent = m.content;
+
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.textContent = time;
+  div.appendChild(meta);
+
+  chatBox.appendChild(div);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+async function loadConversation() {
+  const chatBox = document.getElementById('chatBox');
+  const response = await fetch(`/api/messages/conversation?userA=${currentUser.userId}&userB=${otherUserId}`);
+  const messages = await response.json();
+
+  chatBox.innerHTML = '';
+
+  messages.forEach(m => {
+    const mine = m.senderId === currentUser.userId;
+    const time = new Date(m.sentAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+
+    const div = document.createElement('div');
+    div.className = `msg ${mine ? 'mine' : 'theirs'}`;
+    div.textContent = m.content;
+
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = time;
+    div.appendChild(meta);
+
+    chatBox.appendChild(div);
+  });
+
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+async function loadChatLabel() {
+  try {
+    const response = await fetch('/api/users');
+    const users = await response.json();
+    const match = users.find(u => u.id === otherUserId);
+    if (match) {
+      document.getElementById('chatWithLabel').textContent = match.username;
+      updatePartnerStatus(match.online);
+    }
+  } catch (err) {
+    // Ignore
+  }
+}
+
+async function markAsRead() {
+  try {
+    await fetch('/api/messages/mark-read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ receiverId: currentUser.userId, senderId: otherUserId })
+    });
+  } catch (err) {
+    // Ignore
+  }
+}
+const commonEmojis = ['😀','😂','😍','😊','😎','🥳','😢','😡','👍','👎','❤️','🔥','🎉','🙏','😅','🤔','😴','🥺','😭','😱','💯','✨','👏','🤝','🚀','💻','☕','🍕','🎮','⭐'];
+
+function initEmojiPicker() {
+  const grid = document.getElementById('emojiGrid');
+  grid.innerHTML = commonEmojis.map(e => `<span style="cursor:pointer; font-size:1.3rem; text-align:center; padding:0.2rem;" onclick="insertEmoji('${e}')">${e}</span>`).join('');
+}
+
+function toggleEmojiPicker() {
+  const picker = document.getElementById('emojiPicker');
+  picker.style.display = picker.style.display === 'block' ? 'none' : 'block';
+}
+
+function insertEmoji(emoji) {
+  const input = document.getElementById('messageInput');
+  input.value += emoji;
+  input.focus();
+}
+
+document.addEventListener('click', (e) => {
+  const picker = document.getElementById('emojiPicker');
+  if (picker && picker.style.display === 'block' && !e.target.closest('.inputBar')) {
+    picker.style.display = 'none';
+  }
+});
+
+async function sendMessage() {
+  const input = document.getElementById('messageInput');
+  const content = input.value.trim();
+  if (!content) return;
+
+  await fetch('/api/messages/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      senderId: currentUser.userId,
+      receiverId: otherUserId,
+      content: content
+    })
+  });
+
+  input.value = '';
+}
+
+
+document.getElementById('messageInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') sendMessage();
+});
+
+loadChatLabel();
+loadConversation();
+markAsRead();
+connectWebSocket();
+initEmojiPicker();
+</script>
+</body>
+</html>

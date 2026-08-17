@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DevConnect — Profile</title>
+<script src="auth-guard.js"></script>
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    background: #0f0f0f;
+    color: #eee;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 3rem 1rem;
+  }
+  .card {
+    background: #1a1a1a;
+    border-radius: 14px;
+    width: 400px;
+    overflow: hidden;
+  }
+  .top {
+    padding: 1.4rem;
+    border-bottom: 1px solid #262626;
+  }
+ 
+  .top-name { font-weight: 700; font-size: 1.4rem; color: #818cf8; margin-top: 0.2rem; }
+ 
+  .section { padding: 1.2rem 1.4rem; border-bottom: 1px solid #222; }
+  .section:last-child { border-bottom: none; }
+  .section-label { font-size: 0.75rem; color: #777; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.4rem; }
+  .section-content { font-size: 0.95rem; line-height: 1.5; color: #ddd; }
+  .empty { color: #555; font-style: italic; }
+ 
+  .skills-tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .skill-tag { background: #262640; color: #a5b4fc; padding: 0.25rem 0.7rem; border-radius: 999px; font-size: 0.82rem; }
+ 
+  .footer { padding: 1rem 1.4rem; }
+  button {
+    width: 100%;
+    padding: 0.6rem;
+    border-radius: 6px;
+    border: none;
+    background: #333;
+    color: #eee;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { background: #3d3d3d; }
+  a.back { display: block; text-align: center; color: #818cf8; text-decoration: none; font-size: 0.85rem; margin-top: 0.8rem; }
+</style>
+</head>
+<body>
+  <div class="card">
+<div class="top">
+  <div class="top-name" id="topUsername">...</div>
+  <div id="topEmail" style="font-size:0.85rem; color:#888; margin-top:0.2rem;">...</div>
+</div>
+ 
+<div class="section">
+  <div class="section-label">Bio</div>
+  <div class="section-content" id="bioContent">...</div>
+</div>
+ 
+    <div class="section">
+      <div class="section-label">Skills</div>
+      <div class="section-content" id="skillsContent">...</div>
+    </div>
+ 
+    <div class="footer">
+      <button onclick="logout()">Logout</button>
+      <a class="back" href="users.html">← Back to chats</a>
+    </div>
+  </div>
+ 
+<script>
+async function loadProfile() {
+  const response = await fetch(`/api/users/${currentUser.userId}`);
+  const data = await response.json();
+ 
+  
+  document.getElementById('topUsername').textContent = data.username;
+  document.getElementById('topEmail').textContent = data.email;
+ 
+  const bioEl = document.getElementById('bioContent');
+  bioEl.textContent = data.bio && data.bio.trim() ? data.bio : 'No bio added yet.';
+  bioEl.className = data.bio && data.bio.trim() ? 'section-content' : 'section-content empty';
+ 
+  const skillsEl = document.getElementById('skillsContent');
+  if (data.skills && data.skills.trim()) {
+    const skillList = data.skills.split(',').map(s => s.trim()).filter(Boolean);
+    skillsEl.innerHTML = `<div class="skills-tags">${skillList.map(s => `<span class="skill-tag">${s}</span>`).join('')}</div>`;
+  } else {
+    skillsEl.textContent = 'No skills added yet.';
+    skillsEl.className = 'section-content empty';
+  }
+}
+ 
+loadProfile();
+</script>
+</body>
+</html>
+ 

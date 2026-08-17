@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script src="theme.js"></script>
+<script src="auth-guard.js"></script>
+<meta charset="UTF-8">
+<title>DevConnect</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.5.1/sockjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+<style>
+  :root, [data-theme="dark"] {
+    --bg: #0f0f0f;
+    --bg-secondary: #1a1a1a;
+    --bg-tertiary: #222;
+    --border: #262626;
+    --text: #eee;
+    --text-muted: #888;
+    --accent: #4f46e5;
+    --accent-hover: #4338ca;
+  }
+  [data-theme="light"] {
+    --bg: #f5f5f7;
+    --bg-secondary: #ffffff;
+    --bg-tertiary: #ececef;
+    --border: #e0e0e5;
+    --text: #1a1a1a;
+    --text-muted: #666;
+    --accent: #4f46e5;
+    --accent-hover: #4338ca;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 0.8rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .header h1 { font-size: 1.2rem; margin: 0; }
+  .header-left { display: flex; align-items: center; gap: 1rem; }
+  .header-right { display: flex; align-items: center; gap: 0.8rem; justify-content: flex-end; }
+  #whoami { color: var(--accent); font-size: 0.9rem; }
+  #themeToggleBtn { background: transparent; border: none; font-size: 1.3rem; cursor: pointer; padding: 0.2rem 0.4rem; border-radius: 8px; }
+  #themeToggleBtn:hover { background: var(--bg-tertiary); }
+  .menu-wrap { position: relative; }
+  .menu-btn { background: transparent; color: var(--text); border: none; font-size: 1.4rem; line-height: 1; padding: 0.2rem 0.5rem; border-radius: 8px; cursor: pointer; }
+  .menu-btn:hover { background: var(--bg-tertiary); }
+  .menu-dropdown { display: none; position: absolute; top: 100%; right: 0; margin-top: 0.4rem; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 10px; min-width: 160px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); z-index: 20; overflow: hidden; }
+  .menu-dropdown a { display: block; padding: 0.7rem 1rem; color: var(--text); text-decoration: none; font-size: 0.9rem; }
+  .menu-dropdown a:hover { background: var(--bg-tertiary); }
+  .menu-dropdown .menu-danger { color: #f87171; }
+  .menu-dropdown .menu-danger:hover { background: #2a1a1a; }
+  .search-wrap { position: relative; justify-self: center; width: 100%; max-width: 380px; }
+  .search-wrap input { width: 100%; padding: 0.6rem 1rem; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-secondary); color: var(--text); outline: none; }
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-dropdown { display: none; position: absolute; top: calc(100% + 6px); left: 0; right: 0; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 12px; max-height: 320px; overflow-y: auto; box-shadow: 0 8px 24px rgba(0,0,0,0.5); z-index: 20; }
+  .search-dropdown .drop-item { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 1rem; cursor: pointer; font-size: 0.9rem; }
+  .search-dropdown .drop-item:hover { background: var(--bg-tertiary); }
+  .user-card.selected { background:#3b2a2a; border:1px solid #ef4444; }
+  .body-row { flex: 1; display: flex; overflow: hidden; }
+
+  .sidebar { width: 320px; border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0; }
+  .tabs { display: flex; gap: 0.5rem; padding: 0.8rem; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .tab { flex: 1; padding: 0.5rem; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text-muted); cursor: pointer; font-weight: 600; }
+  .tab.active { background: var(--accent); color: white; border-color: var(--accent); }
+  .list-scroll { flex: 1; overflow-y: auto; padding: 0.8rem; }
+  .group-section-top { display: flex; justify-content: flex-start; padding: 0 0.8rem 0.5rem; }
+  .group-plus-btn { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-secondary); color: var(--accent); font-size: 1.4rem; font-weight: 300; cursor: pointer; line-height: 1; display: flex; align-items: center; justify-content: center; }
+  .group-plus-btn:hover { background: var(--bg-tertiary); border-color: var(--accent); }
+  .no-result { color: var(--text-muted); font-size: 0.9rem; }
+
+  .user-card { background: var(--bg-secondary); color: var(--text); padding: 0.8rem; border-radius: 10px; margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+  .user-card:hover { background: var(--bg-tertiary); }
+  .user-card.active { background: #2a2a4a; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 0.5rem; }
+  .dot.online { background: #4ade80; }
+  .dot.offline { background: #555; }
+
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  #placeholder { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-muted); text-align: center; }
+  #placeholder .icon { font-size: 4rem; margin-bottom: 1rem; opacity: 0.6; }
+  #placeholder p { font-size: 0.95rem; }
+
+  #chatArea { flex: 1; display: none; flex-direction: column; overflow: hidden; }
+  .chat-header { padding: 0.9rem 1.2rem; background: var(--bg-secondary); display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .chat-header-left { display: flex; align-items: center; gap: 0.6rem; }
+  .partner-status { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--text-muted); }
+  .closeBtn { background: var(--bg-tertiary); width: auto; padding: 0.3rem 0.7rem; font-size: 0.85rem; color: var(--text); }
+
+  #chatBox { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: 0.6rem; }
+  .msg { width: fit-content; max-width: 60%; padding: 0.45rem 0.85rem; border-radius: 18px; line-height: 1.35; overflow-wrap: break-word; }
+  .mine { align-self: flex-end; background: var(--accent); color: white; }
+  .theirs { align-self: flex-start; background: var(--bg-secondary); border: 1px solid var(--border); color: var(--text); }
+  .meta { font-size: 0.6rem; opacity: 0.6; margin-top: 0.2rem; text-align: right; }
+
+  .inputBar { display: flex; padding: 1rem; background: var(--bg-secondary); gap: 0.6rem; flex-shrink: 0; }
+  #messageInput { flex: 1; padding: 0.6rem; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+  button { padding: 0.6rem 1.2rem; border-radius: 6px; border: none; background: var(--accent); color: white; font-weight: 600; cursor: pointer; }
+  button:hover { background: var(--accent-hover); }
+
+
+
+
+  input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--bg-secondary) inset !important;
+  -webkit-text-fill-color: var(--text) !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+  #toastContainer { position:fixed; top:1rem; left:50%; transform:translateX(-50%); z-index:9999; display:flex; flex-direction:column; align-items:center; gap:0.5rem; pointer-events:none; }
+  .toast { background:var(--bg-secondary); color:var(--text); border:1px solid var(--border); border-left:4px solid var(--accent); padding:0.7rem 1.2rem; border-radius:10px; font-size:0.88rem; max-width:360px; opacity:0; transform:translateY(-12px); transition:opacity 0.3s ease, transform 0.3s ease; box-shadow:0 6px 20px rgba(0,0,0,0.4); pointer-events:auto; }
+  .toast.show { opacity:1; transform:translateY(0); }
+  .toast .toast-sender { font-weight:700; color:var(--accent); margin-right:0.3rem; }
+</style>
+</head>
+
+<body>
+  <div id="toastContainer"></div>
+  <div class="header">
+    <div class="header-left"><h1>💬 DevConnect</h1></div>
+    <div class="search-wrap">
+      <input type="text" id="searchInput" placeholder="Search by user ID or username" autocomplete="off" oninput="showUserDropdown()" onfocus="showUserDropdown()">
+      <div class="search-dropdown" id="searchDropdown"></div>
+    </div>
+<div class="header-right">
+  <button id="themeToggleBtn" onclick="toggleTheme()" style="background:transparent; border:none; color:var(--text); font-size:1.2rem; padding:0.2rem 0.5rem; cursor:pointer; border-radius:8px;">🌙</button>
+  <a id="whoami" href="profile.html" style="color:#818cf8; text-decoration:none; font-size:0.9rem; cursor:pointer;"></a>
+  <div class="menu-wrap">
+    <button class="menu-btn" onclick="toggleMenu(event)">⋮</button>
+<div class="menu-dropdown" id="userMenu">
+  <a href="javascript:void(0)" onclick="openSettings()">⚙️ Settings</a>
+  <a href="javascript:void(0)" class="menu-danger" onclick="logout()">Logout</a>
+</div>
+  </div>
+</div>
+  </div>
+
+  <div id="groupModal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.7); align-items:center; justify-content:center; z-index:30;">
+    <div style="background:var(--bg-secondary); padding:2rem; border-radius:12px; width:320px;">
+      <h3 style="margin-top:0; color:var(--text);">Create Group</h3>
+      <input type="text" id="groupName" placeholder="Group name" style="width:100%; padding:0.6rem; margin-bottom:0.8rem; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); box-sizing:border-box;">
+      <div id="memberCheckboxes" style="margin-bottom:1rem;"></div>
+      <button onclick="createGroup()" style="width:100%; margin-bottom:0.5rem;">Create</button>
+      <button onclick="closeCreateGroupModal()" style="width:100%; background:var(--bg-tertiary); color:var(--text);">Cancel</button>
+    </div>
+  </div>
+
+  <div class="body-row">
+    <div class="sidebar">
+      <div class="tabs">
+        <button class="tab active" data-section="users" onclick="switchTab('users')">Chat <span id="chatBadge" style="display:none; background:#ef4444; color:white; font-size:0.7rem; padding:0.1rem 0.45rem; border-radius:10px; margin-left:0.3rem;"></span></button>
+        <button class="tab" data-section="groups" onclick="switchTab('groups')">Groups <span id="groupBadge" style="display:none; background:#ef4444; color:white; font-size:0.7rem; padding:0.1rem 0.45rem; border-radius:10px; margin-left:0.3rem;"></span></button>
+      </div>
+
+      <div id="usersPane" class="list-scroll">
+        <div id="userList">Loading...</div>
+      </div>
+
+      <div id="groupsPane" class="list-scroll" style="display:none;">
+        <div class="group-section-top">
+          <button class="group-plus-btn" onclick="showCreateGroupModal()" title="New Group">+</button>
+        </div>
+        <div id="groupList">Loading...</div>
+      </div>
+      <div id="selectionBar" style="display:none; padding:0.8rem; border-top:1px solid var(--border); justify-content:space-between; align-items:center; background:var(--bg-secondary);">
+  <span id="selectionCount" style="color:var(--text);">0 selected</span>
+  <div>
+    <button onclick="cancelSelection()" style="background:var(--bg-tertiary); color:var(--text); margin-right:0.5rem; width:auto; padding:0.4rem 0.8rem;">Cancel</button>
+    <button onclick="deleteSelected()" style="background:#ef4444; width:auto; padding:0.4rem 0.8rem;">Delete</button>
+  </div>
+</div>
+    </div>
+
+    <div class="main">
+      <div id="placeholder">
+        <div class="icon">💬</div>
+        <p>Select a chat or group from the left<br>to start messaging</p>
+      </div>
+
+      <div id="chatArea">
+        <div class="chat-header">
+          <div class="chat-header-left">
+<div class="chat-header-left" style="position:relative;">
+  <strong id="chatTitle" onclick="toggleMembersDropdown()" style="cursor:pointer;">...</strong>
+  <span class="partner-status" id="partnerStatusWrap" style="display:none;">
+    <span class="dot offline" id="partnerDot"></span>
+    <span id="partnerStatusText" class="offline">...</span>
+  </span>
+  <div id="membersDropdown" style="display:none; position:absolute; top:100%; left:0; margin-top:0.4rem; background:var(--bg-secondary); border:1px solid var(--border); border-radius:10px; min-width:200px; max-height:250px; overflow-y:auto; box-shadow:0 8px 24px rgba(0,0,0,0.5); z-index:20; padding:0.5rem 0;"></div>
+</div>
+            <span class="partner-status" id="partnerStatusWrap" style="display:none;">
+              <span class="dot offline" id="partnerDot"></span>
+              <span id="partnerStatusText" class="offline">...</span>
+            </span>
+          </div>
+          <button class="closeBtn" onclick="closeChat()">✕ Close</button>
+        </div>
+        <div id="chatBox"></div>
+<div class="inputBar" style="position:relative;">
+  <input type="text" id="messageInput" placeholder="Type a message..." autocomplete="off">
+  <div style="position:relative;">
+    <button onclick="toggleEmojiPicker()" style="background:var(--bg-tertiary); padding:0.6rem 0.8rem; font-size:1.1rem;">😊</button>
+    <div id="emojiPicker" style="display:none; position:absolute; bottom:100%; right:0; margin-bottom:0.5rem; background:var(--bg-secondary); border:1px solid var(--border); border-radius:12px; padding:0.6rem; width:280px; max-height:220px; overflow-y:auto; box-shadow:0 8px 24px rgba(0,0,0,0.5); z-index:30;">
+      <div style="display:grid; grid-template-columns:repeat(8, 1fr); gap:0.3rem;" id="emojiGrid"></div>
+    </div>
+  </div>
+  <button onclick="sendMessage()">Send</button>
+</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  async function toggleMembersDropdown() {
+  if (mode !== 'group') return;
+  const dropdown = document.getElementById('membersDropdown');
+
+  if (dropdown.style.display === 'block') {
+    dropdown.style.display = 'none';
+    return;
+  }
+
+  const response = await fetch(`/api/groups/${targetId}/members`);
+  const members = await response.json();
+
+dropdown.innerHTML = members.map(m => `
+    <div data-memberid="${m.id}" style="padding:0.5rem 1rem; display:flex; align-items:center; gap:0.5rem; font-size:0.9rem;">
+      <span class="dot ${m.online ? 'online' : 'offline'}"></span>
+      ${m.username}
+    </div>
+  `).join('');
+  dropdown.style.display = 'block';
+}
+
+document.addEventListener('click', (e) => {
+  const dropdown = document.getElementById('membersDropdown');
+  if (dropdown && dropdown.style.display === 'block' && !e.target.closest('.chat-header-left')) {
+    dropdown.style.display = 'none';
+  }
+});
+
+document.getElementById('whoami').textContent = '👤 ' + currentUser.username;
+let mode = null;       // 'user' or 'group'
+let targetId = null;
+let targetName = null;
+let stompClient = null;
+let currentSubscription = null;
+const groupUnread = {};
+
+/* ---------- Menu ---------- */
+function toggleMenu(event) {
+  event.stopPropagation();
+  const menu = document.getElementById('userMenu');
+  menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
+}
+function openSettings() {
+  document.getElementById('userMenu').style.display = 'none';
+  document.getElementById('settingsModal').style.display = 'flex';
+  backToSettingsList();
+  loadSettingsInfo();
+}
+function closeSettings() {
+  document.getElementById('settingsModal').style.display = 'none';
+}
+function openSubpanel(id) {
+  document.getElementById('settingsList').style.display = 'none';
+  document.getElementById('editPanel').style.display = 'none';
+  document.getElementById('passwordPanel').style.display = 'none';
+  document.getElementById(id).style.display = 'block';
+  document.getElementById('settingsBackArrow').style.display = 'inline';
+
+  const titles = { editPanel: 'Edit Profile', passwordPanel: 'Change Password' };
+  document.getElementById('settingsHeaderTitle').textContent = titles[id];
+}
+function backToSettingsList() {
+  document.getElementById('settingsList').style.display = 'block';
+  document.getElementById('editPanel').style.display = 'none';
+  document.getElementById('passwordPanel').style.display = 'none';
+  document.getElementById('settingsBackArrow').style.display = 'none';
+  document.getElementById('settingsHeaderTitle').textContent = 'Settings';
+}
+
+async function loadSettingsInfo() {
+  const response = await fetch(`/api/users/${currentUser.userId}`);
+  const data = await response.json();
+  document.getElementById('settingsUsername').value = data.username;
+  document.getElementById('settingsEmail').value = data.email;
+  document.getElementById('settingsBio').value = data.bio || '';
+  document.getElementById('settingsSkills').value = data.skills || '';
+}
+async function updateSettingsProfile() {
+  const username = document.getElementById('settingsUsername').value.trim();
+  const email = document.getElementById('settingsEmail').value.trim();
+  const bio = document.getElementById('settingsBio').value.trim();
+  const skills = document.getElementById('settingsSkills').value.trim();
+  const msgEl = document.getElementById('profileMsg');
+
+  const response = await fetch(`/api/users/${currentUser.userId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, email, bio, skills })
+  });
+  const data = await response.json();
+
+  if (response.ok) {
+    msgEl.textContent = 'Profile updated successfully.';
+    msgEl.style.color = '#4ade80';
+
+    const stored = JSON.parse(localStorage.getItem('devconnect_user'));
+    stored.username = data.username;
+    localStorage.setItem('devconnect_user', JSON.stringify(stored));
+    document.getElementById('whoami').textContent = '👤 ' + data.username;
+  } else {
+    msgEl.textContent = data.error;
+    msgEl.style.color = '#f87171';
+  }
+}
+
+async function changeSettingsPassword() {
+  const currentPassword = document.getElementById('settingsCurrentPassword').value;
+  const newPassword = document.getElementById('settingsNewPassword').value;
+  const msgEl = document.getElementById('settingsPasswordMsg');
+
+  const response = await fetch(`/api/users/${currentUser.userId}/change-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ currentPassword, newPassword })
+  });
+  const data = await response.json();
+
+  if (response.ok) {
+    msgEl.textContent = data.message;
+    msgEl.style.color = '#4ade80';
+    document.getElementById('settingsCurrentPassword').value = '';
+    document.getElementById('settingsNewPassword').value = '';
+  } else {
+    msgEl.textContent = data.error;
+    msgEl.style.color = '#f87171';
+  }
+}
+document.addEventListener('click', () => { document.getElementById('userMenu').style.display = 'none'; });
+
+/* ---------- Tabs ---------- */
+function updateTabBadges(chatTotal, groupTotal) {
+  const chatBadge = document.getElementById('chatBadge');
+  const groupBadge = document.getElementById('groupBadge');
+  if (chatTotal > 0) { chatBadge.style.display = 'inline'; chatBadge.textContent = chatTotal; }
+  else { chatBadge.style.display = 'none'; }
+  if (groupTotal > 0) { groupBadge.style.display = 'inline'; groupBadge.textContent = groupTotal; }
+  else { groupBadge.style.display = 'none'; }
+}
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.section === name));
+  document.getElementById('usersPane').style.display = name === 'users' ? 'block' : 'none';
+  document.getElementById('groupsPane').style.display = name === 'groups' ? 'block' : 'none';
+  const chat = JSON.parse(localStorage.getItem('devconnect_chat') || 'null') || {};
+  chat.tab = name;
+  localStorage.setItem('devconnect_chat', JSON.stringify(chat));
+}
+
+/* ---------- Search ---------- */
+let allUsersCache = null;
+async function getAllUsers() {
+  if (allUsersCache) return allUsersCache;
+  const response = await fetch('/api/users');
+  allUsersCache = (await response.json()).filter(u => u.id !== currentUser.userId);
+  return allUsersCache;
+}
+
+async function showUserDropdown() {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const dropdown = document.getElementById('searchDropdown');
+  if (!q) { dropdown.style.display = 'none'; dropdown.innerHTML = ''; return; }
+
+  const users = await getAllUsers();
+  const matches = users.filter(u => String(u.id) === q || u.username.toLowerCase().includes(q)).slice(0, 10);
+
+  dropdown.innerHTML = matches.length === 0
+    ? '<div class="drop-item" style="color:#888;">No users found</div>'
+    : matches.map(u => `<div class="drop-item" onclick="openUserChat(${u.id}, '${u.username}')">${u.username}</div>`).join('');
+  dropdown.style.display = 'block';
+}
+
+document.addEventListener('click', (e) => {
+  const dropdown = document.getElementById('searchDropdown');
+  if (dropdown && !e.target.closest('.search-wrap')) dropdown.style.display = 'none';
+});
+
+/* ---------- Toast ---------- */
+function showGroupToast(groupName, senderName, content) {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.innerHTML = `<div style="font-weight:700; color:var(--accent); font-size:0.9rem; margin-bottom:0.25rem;">👥 ${groupName}</div><div><span style="font-weight:600;">${senderName}:</span> ${content}</div>`;
+  container.appendChild(toast);
+  requestAnimationFrame(() => { requestAnimationFrame(() => { toast.classList.add('show'); }); });
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 300);
+  }, 3000);
+}
+
+function showChatToast(senderName, content) {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.innerHTML = `<div style="font-weight:700; color:var(--accent); font-size:0.9rem; margin-bottom:0.25rem;">💬 ${senderName}</div><div>${content}</div>`;
+  container.appendChild(toast);
+  requestAnimationFrame(() => { requestAnimationFrame(() => { toast.classList.add('show'); }); });
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 300);
+  }, 3000);
+}
+
+/* ---------- WebSocket ---------- */
+function connectWebSocket() {
+  const socket = new SockJS('/ws');
+  stompClient = Stomp.over(socket);
+  stompClient.debug = null;
+  stompClient.connect({}, () => {
+    stompClient.subscribe('/topic/status', (message) => {
+      const update = JSON.parse(message.body);
+      updateUserDot(update.userId, update.online);
+      if (mode === 'user' && targetId === update.userId) updatePartnerStatus(update.online);
+      updateMemberDropdownDot(update.userId, update.online);
+    });
+    stompClient.subscribe('/topic/groups', (message) => {
+      const update = JSON.parse(message.body);
+      if (update.action === 'created') loadGroups();
+    });
+    stompClient.subscribe(`/topic/unread/${currentUser.userId}`, (message) => {
+      const update = JSON.parse(message.body);
+      updateUnreadBadge(update.senderId, update.action);
+    });
+    fetch(`/api/messages/conversation-partners?userId=${currentUser.userId}`).then(r => r.json()).then(partners => {
+      partners.forEach(p => {
+        const minId = Math.min(currentUser.userId, p.id);
+        const maxId = Math.max(currentUser.userId, p.id);
+        stompClient.subscribe(`/topic/messages/${minId}-${maxId}`, (message) => {
+          const m = JSON.parse(message.body);
+          if (m.senderId !== currentUser.userId && (mode !== 'user' || targetId !== p.id)) {
+            showChatToast(m.senderUsername, m.content);
+          }
+        });
+      });
+    });
+    fetch(`/api/groups/my-groups?userId=${currentUser.userId}`).then(r => r.json()).then(groups => {
+      groups.forEach(g => {
+        stompClient.subscribe(`/topic/group/${g.id}`, (message) => {
+          const m = JSON.parse(message.body);
+          if (m.senderId !== currentUser.userId && (mode !== 'group' || targetId !== g.id)) {
+            showGroupToast(g.name, m.senderUsername, m.content);
+          }
+        });
+        stompClient.subscribe(`/topic/group/unread/${g.id}`, (message) => {
+          const update = JSON.parse(message.body);
+          updateGroupUnreadBadge(g.id, update);
+        });
+      });
+    });
+  });
+}
+
+function getTopic() {
+  if (mode === 'user') {
+    const minId = Math.min(currentUser.userId, targetId);
+    const maxId = Math.max(currentUser.userId, targetId);
+    return `/topic/messages/${minId}-${maxId}`;
+  } else if (mode === 'group') {
+    return `/topic/group/${targetId}`;
+  }
+  return null;
+}
+
+function subscribeToCurrent() {
+  if (currentSubscription) { currentSubscription.unsubscribe(); currentSubscription = null; }
+  if (!stompClient || !stompClient.connected) return;
+  const topic = getTopic();
+  if (!topic) return;
+  currentSubscription = stompClient.subscribe(topic, (message) => appendMessage(JSON.parse(message.body)));
+}
+
+/* ---------- Chat rendering ---------- */
+function appendMessage(m) {
+  const chatBox = document.getElementById('chatBox');
+
+  if (m.content && m.content.startsWith('SYSTEM::')) {
+    const sysDiv = document.createElement('div');
+    sysDiv.style = 'text-align:center; color:#888; font-size:0.8rem; margin:0.5rem 0;';
+    sysDiv.textContent = m.content.replace('SYSTEM::', '');
+    chatBox.appendChild(sysDiv);
+    chatBox.scrollTop = chatBox.scrollHeight;
+    return;
+  }
+
+  const mine = m.senderId === currentUser.userId;
+  const time = new Date(m.sentAt).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  const div = document.createElement('div');
+  div.className = `msg ${mine ? 'mine' : 'theirs'}`;
+  div.textContent = m.content;
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.textContent = (mine ? 'You' : (m.senderUsername || '')) + ' · ' + time;
+  div.appendChild(meta);
+  chatBox.appendChild(div);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+function renderMessages(messages) {
+  const chatBox = document.getElementById('chatBox');
+  chatBox.innerHTML = '';
+  messages.forEach(appendMessage);
+}
+
+function updatePartnerStatus(isOnline) {
+  document.getElementById('partnerDot').className = 'dot ' + (isOnline ? 'online' : 'offline');
+  const textEl = document.getElementById('partnerStatusText');
+  textEl.textContent = isOnline ? 'Online' : 'Offline';
+  textEl.className = isOnline ? 'online' : 'offline';
+}
+
+function openChatUI(title) {
+  document.getElementById('placeholder').style.display = 'none';
+  document.getElementById('chatArea').style.display = 'flex';
+  document.getElementById('chatTitle').textContent = title;
+}
+
+function closeChat() {
+  if (currentSubscription) { currentSubscription.unsubscribe(); currentSubscription = null; }
+  mode = null; targetId = null; targetName = null;
+  localStorage.removeItem('devconnect_chat');
+  document.getElementById('placeholder').style.display = 'flex';
+  document.getElementById('chatArea').style.display = 'none';
+  document.querySelectorAll('.user-card').forEach(item => item.classList.remove('active'));
+}
+
+function highlightActive() {
+  document.querySelectorAll('#userList .user-card').forEach(item => {
+    item.classList.toggle('active', mode === 'user' && parseInt(item.dataset.userid) === targetId);
+  });
+  document.querySelectorAll('#groupList .user-card').forEach(item => {
+    item.classList.toggle('active', mode === 'group' && parseInt(item.dataset.groupid) === targetId);
+  });
+}
+
+async function openUserChat(id, username) {
+  document.getElementById('searchDropdown').style.display = 'none';
+  document.getElementById('searchInput').value = '';
+
+  mode = 'user'; targetId = id; targetName = username;
+  localStorage.setItem('devconnect_chat', JSON.stringify({ mode, targetId, targetName, tab: 'users' }));
+  document.getElementById('partnerStatusWrap').style.display = 'flex';
+  openChatUI(username);
+
+  const response = await fetch(`/api/messages/conversation?userA=${currentUser.userId}&userB=${targetId}`);
+  renderMessages(await response.json());
+
+  const usersNow = await getAllUsers();
+  const match = usersNow.find(u => u.id === targetId);
+  updatePartnerStatus(match ? match.online : false);
+
+  fetch('/api/messages/mark-read', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ receiverId: currentUser.userId, senderId: targetId })
+  }).catch(() => {});
+  updateUnreadBadge(targetId, 'clear');
+
+  subscribeToCurrent();
+  highlightActive();
+  loadUsers(); // refresh recent-chats list in case this is a brand new conversation
+}
+
+async function openGroupChat(id, name) {
+  mode = 'group'; targetId = id; targetName = name;
+  localStorage.setItem('devconnect_chat', JSON.stringify({ mode, targetId, targetName, tab: 'groups' }));
+  document.getElementById('partnerStatusWrap').style.display = 'none';
+  openChatUI('👥 ' + name);
+
+  const response = await fetch(`/api/messages/group/${targetId}`);
+  renderMessages(await response.json());
+
+  subscribeToCurrent();
+  fetch('/api/messages/group/mark-read', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ userId: currentUser.userId, groupId: targetId })
+}).catch(() => {});
+  highlightActive();
+}
+
+async function sendMessage() {
+  const input = document.getElementById('messageInput');
+  const content = input.value.trim();
+  if (!content || !mode) return;
+
+  if (mode === 'user') {
+    await fetch('/api/messages/send', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ senderId: currentUser.userId, receiverId: targetId, content })
+    });
+  } else if (mode === 'group') {
+    await fetch('/api/messages/group/send', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ senderId: currentUser.userId, groupId: targetId, content })
+    });
+  }
+  input.value = '';
+}
+document.getElementById('messageInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
+
+/* ---------- Badges ---------- */
+function updateUserDot(userId, isOnline) {
+  const card = document.querySelector(`#userList [data-userid="${userId}"]`);
+  if (!card) return;
+  const dot = card.querySelector('.dot');
+  const statusText = card.querySelector('.status-text');
+  if (dot) dot.className = 'dot ' + (isOnline ? 'online' : 'offline');
+  if (statusText) statusText.textContent = isOnline ? 'Online' : 'Offline';
+}
+
+function recalcTabBadges() {
+  let chatTotal = 0;
+  document.querySelectorAll('#userList .unread-badge').forEach(b => { chatTotal += parseInt(b.textContent) || 0; });
+  let groupTotal = 0;
+  document.querySelectorAll('#groupList .group-badge').forEach(b => { groupTotal += parseInt(b.textContent) || 0; });
+  updateTabBadges(chatTotal, groupTotal);
+}
+
+function updateUnreadBadge(senderId, action) {
+  const card = document.querySelector(`#userList [data-userid="${senderId}"]`);
+  if (!card) return;
+  let badge = card.querySelector('.unread-badge');
+  if (action === 'clear') { if (badge) badge.remove(); recalcTabBadges(); return; }
+  if (badge) {
+    badge.textContent = (parseInt(badge.textContent) || 0) + 1;
+  } else {
+    const statusSpan = card.querySelector('.status-text');
+    const newBadge = document.createElement('span');
+    newBadge.className = 'unread-badge';
+    newBadge.style = 'background:#ef4444; color:white; font-size:0.75rem; padding:0.1rem 0.5rem; border-radius:10px;';
+    newBadge.textContent = '1';
+    statusSpan.parentElement.insertBefore(newBadge, statusSpan);
+  }
+  recalcTabBadges();
+}
+function updateGroupUnreadBadge(groupId, update) {
+  const card = document.querySelector(`#groupList [data-groupid="${groupId}"]`);
+  if (!card) return;
+
+  if (update.action === 'clear') {
+    if (update.userId === currentUser.userId) {
+      const badge = card.querySelector('.group-badge');
+      if (badge) badge.remove();
+    }
+    recalcTabBadges();
+    return;
+  }
+
+  if (update.senderId === currentUser.userId) return;
+
+  let badge = card.querySelector('.group-badge');
+  if (badge) {
+    badge.textContent = (parseInt(badge.textContent) || 0) + 1;
+  } else {
+    const membersSpan = card.querySelector('span[style*="color:#888"]');
+    const newBadge = document.createElement('span');
+    newBadge.className = 'group-badge';
+    newBadge.style = 'background:#ef4444; color:white; font-size:0.75rem; padding:0.1rem 0.5rem; border-radius:10px;';
+    newBadge.textContent = '1';
+    membersSpan.parentElement.insertBefore(newBadge, membersSpan);
+  }
+  recalcTabBadges();
+}
+function updateMemberDropdownDot(userId, isOnline) {
+  const memberRow = document.querySelector(`#membersDropdown [data-memberid="${userId}"]`);
+  if (!memberRow) return;
+  const dot = memberRow.querySelector('.dot');
+  if (dot) dot.className = 'dot ' + (isOnline ? 'online' : 'offline');
+}
+let selectMode = false;
+const selectedUserIds = new Set();
+const selectedGroupIds = new Set();
+
+let clickTimer = null;
+
+function handleUserCardClick(id, username) {
+  if (selectMode) { toggleUserSelection(id); return; }
+
+  if (clickTimer) {
+    clearTimeout(clickTimer);
+    clickTimer = null;
+    selectMode = true;
+    toggleUserSelection(id);
+  } else {
+    clickTimer = setTimeout(() => {
+      clickTimer = null;
+      openUserChat(id, username);
+    }, 250);
+  }
+}
+function handleUserCardDblClick(id, username) {
+  // handled inside handleUserCardClick via timer; kept empty to avoid native dblclick firing extra logic
+}
+function toggleUserSelection(id) {
+  const card = document.querySelector(`#userList [data-userid="${id}"]`);
+  if (selectedUserIds.has(id)) {
+    selectedUserIds.delete(id);
+    if (card) card.classList.remove('selected');
+  } else {
+    selectedUserIds.add(id);
+    if (card) card.classList.add('selected');
+  }
+  updateSelectionBar();
+}
+
+let groupClickTimer = null;
+
+function handleGroupCardClick(id, name) {
+  if (selectMode) { toggleGroupSelection(id); return; }
+
+  if (groupClickTimer) {
+    clearTimeout(groupClickTimer);
+    groupClickTimer = null;
+    selectMode = true;
+    toggleGroupSelection(id);
+  } else {
+    groupClickTimer = setTimeout(() => {
+      groupClickTimer = null;
+      openGroupChat(id, name);
+    }, 250);
+  }
+}
+function handleGroupCardDblClick(id, name) {
+  // handled inside handleGroupCardClick via timer
+}
+function toggleGroupSelection(id) {
+  const card = document.querySelector(`#groupList [data-groupid="${id}"]`);
+  if (selectedGroupIds.has(id)) {
+    selectedGroupIds.delete(id);
+    if (card) card.classList.remove('selected');
+  } else {
+    selectedGroupIds.add(id);
+    if (card) card.classList.add('selected');
+  }
+  updateSelectionBar();
+}
+
+function updateSelectionBar() {
+  const total = selectedUserIds.size + selectedGroupIds.size;
+  const bar = document.getElementById('selectionBar');
+  if (total === 0) {
+    selectMode = false;
+    bar.style.display = 'none';
+  } else {
+    bar.style.display = 'flex';
+    document.getElementById('selectionCount').textContent = total + ' selected';
+  }
+}
+
+function cancelSelection() {
+  selectedUserIds.clear();
+  selectedGroupIds.clear();
+  document.querySelectorAll('.selected').forEach(el => el.classList.remove('selected'));
+  selectMode = false;
+  document.getElementById('selectionBar').style.display = 'none';
+}
+
+async function deleteSelected() {
+  if (!confirm('Delete selected chats? This cannot be undone.')) return;
+
+  const usersToDelete = Array.from(selectedUserIds);
+  const groupsToDelete = Array.from(selectedGroupIds);
+
+  for (const id of usersToDelete) {
+    await fetch(`/api/messages/conversation?userA=${currentUser.userId}&userB=${id}`, { method: 'DELETE' }).catch(() => {});
+  }
+  for (const id of groupsToDelete) {
+    await fetch('/api/groups/leave', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: currentUser.userId, groupId: id })
+    }).catch(() => {});
+  }
+
+  const shouldCloseChat = (mode === 'user' && usersToDelete.includes(targetId)) ||
+                           (mode === 'group' && groupsToDelete.includes(targetId));
+
+  cancelSelection();
+  await loadUsers();
+  await loadGroups();
+  if (shouldCloseChat) closeChat();
+}
+
+/* ---------- Lists ---------- */
+async function loadUsers() {
+  const listEl = document.getElementById('userList');
+  try {
+    const response = await fetch(`/api/messages/conversation-partners?userId=${currentUser.userId}`);
+    const users = await response.json();
+    const unreadResponse = await fetch(`/api/messages/unread-counts?userId=${currentUser.userId}`);
+    const unreadCounts = await unreadResponse.json();
+
+    if (users.length === 0) {
+      listEl.innerHTML = '<p class="no-result">No chats yet. Search above to start one.</p>';
+      return;
+    }
+
+    listEl.innerHTML = users.map(u => {
+      const unread = unreadCounts[u.id] || 0;
+      return `
+        <div class="user-card" data-userid="${u.id}" onclick="handleUserCardClick(${u.id}, '${u.username}')" ondblclick="handleUserCardDblClick(${u.id}, '${u.username}')">
+          <span><span class="dot ${u.online ? 'online' : 'offline'}"></span>${u.username}</span>
+          <span style="display:flex; align-items:center; gap:0.5rem;">
+            ${unread > 0 ? `<span class="unread-badge" style="background:#ef4444; color:white; font-size:0.75rem; padding:0.1rem 0.5rem; border-radius:10px;">${unread}</span>` : ''}
+            <span class="status-text" style="color:#888; font-size:0.85rem;">${u.online ? 'Online' : 'Offline'}</span>
+          </span>
+        </div>
+      `;
+    }).join('');
+    highlightActive();
+    const totalGroupUnread = Object.values(groupUnread).reduce((a, b) => a + b, 0);
+    window._chatUnreadTotal = Object.values(unreadCounts).reduce((a, b) => a + b, 0);
+    updateTabBadges(window._chatUnreadTotal, totalGroupUnread);
+  } catch (err) {
+    listEl.textContent = 'Could not load users.';
+  }
+}
+
+async function loadGroups() {
+  const listEl = document.getElementById('groupList');
+  try {
+    const response = await fetch('/api/groups/all');
+    const groups = await response.json();
+    const unreadResponse = await fetch(`/api/messages/group/unread-counts?userId=${currentUser.userId}`);
+    const unreadCounts = await unreadResponse.json();
+
+    if (groups.length === 0) { listEl.textContent = 'No groups yet.'; return; }
+
+    groups.forEach(g => { groupUnread[g.id] = unreadCounts[g.id] || 0; });
+
+    listEl.innerHTML = groups.map(g => {
+      const unread = groupUnread[g.id] || 0;
+      return `
+        <div class="user-card" data-groupid="${g.id}" onclick="handleGroupCardClick(${g.id}, '${g.name}')" ondblclick="handleGroupCardDblClick(${g.id}, '${g.name}')">
+          <span>👥 ${g.name}</span>
+          <span style="display:flex; align-items:center; gap:0.5rem;">
+            ${unread > 0 ? `<span class="group-badge" style="background:#ef4444; color:white; font-size:0.75rem; padding:0.1rem 0.5rem; border-radius:10px;">${unread}</span>` : ''}
+            <span style="color:#888; font-size:0.85rem;">${g.memberCount} members</span>
+          </span>
+        </div>
+      `;
+    }).join('');
+    highlightActive();
+    const totalGroupUnread = Object.values(groupUnread).reduce((a, b) => a + b, 0);
+    updateTabBadges(window._chatUnreadTotal || 0, totalGroupUnread);
+  } catch (err) {
+    listEl.textContent = 'Could not load groups.';
+  }
+}
+
+/* ---------- Group creation ---------- */
+async function showCreateGroupModal() {
+  const users = await getAllUsers();
+  const container = document.getElementById('memberCheckboxes');
+  container.innerHTML = users.map(u => `
+    <label style="display:block; margin-bottom:0.4rem;">
+      <input type="checkbox" value="${u.id}" class="memberCheckbox"> ${u.username}
+    </label>
+  `).join('');
+  document.getElementById('groupModal').style.display = 'flex';
+}
+function closeCreateGroupModal() { document.getElementById('groupModal').style.display = 'none'; }
+const commonEmojis = ['😀','😂','😍','😊','😎','🥳','😢','😡','👍','👎','❤️','🔥','🎉','🙏','😅','🤔','😴','🥺','😭','😱','💯','✨','👏','🤝','🚀','💻','☕','🍕','🎮','⭐'];
+
+function initEmojiPicker() {
+  const grid = document.getElementById('emojiGrid');
+  if (!grid) return;
+  grid.innerHTML = commonEmojis.map(e => `<span style="cursor:pointer; font-size:1.3rem; text-align:center; padding:0.2rem;" onclick="insertEmoji('${e}')">${e}</span>`).join('');
+}
+
+function toggleEmojiPicker() {
+  const picker = document.getElementById('emojiPicker');
+  picker.style.display = picker.style.display === 'block' ? 'none' : 'block';
+}
+
+function insertEmoji(emoji) {
+  const input = document.getElementById('messageInput');
+  input.value += emoji;
+  input.focus();
+}
+
+document.addEventListener('click', (e) => {
+  const picker = document.getElementById('emojiPicker');
+  if (picker && picker.style.display === 'block' && !e.target.closest('.inputBar')) {
+    picker.style.display = 'none';
+  }
+});
+
+async function createGroup() {
+  const name = document.getElementById('groupName').value.trim();
+  if (!name) { alert('Please enter a group name.'); return; }
+  const checked = document.querySelectorAll('.memberCheckbox:checked');
+  const memberIds = Array.from(checked).map(cb => parseInt(cb.value));
+  if (memberIds.length === 0) { alert('Select at least one member.'); return; }
+
+  const response = await fetch('/api/groups/create', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, creatorId: currentUser.userId, memberIds })
+  });
+
+  if (response.ok) {
+    const group = await response.json();
+    closeCreateGroupModal();
+    document.getElementById('groupName').value = '';
+    switchTab('groups');
+    await loadGroups();
+    openGroupChat(group.id, group.name);
+  } else {
+    alert('Could not create group.');
+  }
+}
+
+
+async function init() {
+  await loadUsers();
+  await loadGroups();
+  connectWebSocket();
+  initEmojiPicker();
+
+  const saved = JSON.parse(localStorage.getItem('devconnect_chat') || 'null');
+  if (saved && saved.tab) {
+    switchTab(saved.tab);
+  }
+  if (saved && saved.targetId) {
+    if (saved.mode === 'user') {
+      const users = await getAllUsers();
+      const match = users.find(u => u.id === saved.targetId);
+      if (match) {
+        await openUserChat(match.id, match.username);
+      } else {
+        localStorage.removeItem('devconnect_chat');
+      }
+    } else if (saved.mode === 'group') {
+      await openGroupChat(saved.targetId, saved.targetName);
+    }
+  }
+}
+init();
+</script>
+<div class="modal-overlay" id="settingsModal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.7); align-items:center; justify-content:center; z-index:50;">
+  <div style="background:var(--bg-secondary); border-radius:14px; width:360px; overflow:hidden;">
+<div style="padding:1.1rem 1.4rem; border-bottom:1px solid var(--border); font-weight:700; display:flex; justify-content:space-between; align-items:center;">
+<span style="display:flex; align-items:center; gap:0.5rem; color:var(--text);">
+  <span id="settingsBackArrow" style="cursor:pointer; color:var(--text); font-size:1.2rem; display:none;" onclick="backToSettingsList()">‹</span>
+  <span id="settingsHeaderTitle">Settings</span>
+</span>
+  <span style="cursor:pointer; color:var(--text-muted); font-size:1.2rem;" onclick="closeSettings()">✕</span>
+</div>
+
+
+    <div id="settingsList">
+      <div style="padding:1rem 1.4rem; display:flex; justify-content:space-between; align-items:center; cursor:pointer; border-bottom:1px solid var(--border);" onclick="openSubpanel('editPanel')">
+        <span style="color:var(--text);">✏️ Edit Profile</span>
+        <span style="color:var(--text-muted);">›</span>
+      </div>
+      <div style="padding:1rem 1.4rem; display:flex; justify-content:space-between; align-items:center; cursor:pointer;" onclick="openSubpanel('passwordPanel')">
+        <span style="color:var(--text);">🔒 Change Password</span>
+        <span style="color:var(--text-muted);">›</span>
+      </div>
+    </div>
+
+<div class="subpanel" id="editPanel" style="display:none; padding:1.2rem 1.4rem;">
+  
+  <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin:0.7rem 0 0.3rem;">Username</label>
+  <input type="text" id="settingsUsername" style="width:100%; padding:0.6rem; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); box-sizing:border-box;">
+  <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin:0.7rem 0 0.3rem;">Email</label>
+  <input type="email" id="settingsEmail" style="width:100%; padding:0.6rem; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); box-sizing:border-box;">
+  <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin:0.7rem 0 0.3rem;">Bio</label>
+  <textarea id="settingsBio" rows="3" style="width:100%; padding:0.6rem; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); box-sizing:border-box; font-family:inherit; resize:vertical;"></textarea>
+  <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin:0.7rem 0 0.3rem;">Skills (comma-separated)</label>
+  <input type="text" id="settingsSkills" placeholder="e.g. Java, Spring Boot, React" onkeydown="if(event.key==='Enter')updateSettingsProfile()" style="width:100%; padding:0.6rem; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); box-sizing:border-box;">
+  <p id="profileMsg" style="font-size:0.85rem; margin-top:0.6rem;"></p>
+  <button style="margin-top:0.9rem; background:var(--accent);" onclick="updateSettingsProfile()">Save Changes</button>
+</div>
+
+    <div class="subpanel" id="passwordPanel" style="display:none; padding:1.2rem 1.4rem;">
+      <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin:0.7rem 0 0.3rem;">Current Password</label>
+      <input type="password" id="settingsCurrentPassword" autocomplete="off" style="width:100%; padding:0.6rem; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); box-sizing:border-box;">
+      <label style="font-size:0.8rem; color:var(--text-muted); display:block; margin:0.7rem 0 0.3rem;">New Password</label>
+      <input type="password" id="settingsNewPassword" autocomplete="off" style="width:100%; padding:0.6rem; border-radius:6px; border:1px solid var(--border); background:var(--bg); color:var(--text); box-sizing:border-box;">
+      <p id="settingsPasswordMsg" style="font-size:0.85rem; margin-top:0.6rem;"></p>
+      <button style="margin-top:0.9rem; background:var(--accent);" onclick="changeSettingsPassword()">Change Password</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
